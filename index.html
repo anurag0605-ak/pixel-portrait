@@ -73,7 +73,7 @@ canvas#c{display:block;width:100vw;height:100vh;touch-action:none;cursor:grab}
 <div id="setup-screen">
   <div class="card">
     <div class="brand"><div class="brand-dot"></div><h1>Pixel Portrait</h1></div>
-    <p class="subtitle">Photo upload karo, silk-curtain pixel portrait banao aur link share karo. Image full quality mein seedha aapke phone se dost ke phone tak jaati hai (P2P), koi database nahi.</p>
+    <p class="subtitle">Upload a photo to turn it into an interactive silk-curtain pixel portrait and share it with a link. The image goes straight from your device to the viewer (peer-to-peer) in full quality, with no database.</p>
     <input type="file" id="file-input" accept="image/*" hidden>
     <div id="dropzone" class="dropzone">
       <div class="dropzone-title">Tap to choose or drop a photo</div>
@@ -89,7 +89,7 @@ canvas#c{display:block;width:100vw;height:100vh;touch-action:none;cursor:grab}
     </div>
     <div class="field">
       <label for="secret-input">Hidden Secret Message <span class="opt">Optional</span></label>
-      <textarea id="secret-input" maxlength="280" placeholder="Secret message jo curtain se interact karne par khulega..."></textarea>
+      <textarea id="secret-input" maxlength="280" placeholder="Write a secret message that unlocks when they interact with the curtain..."></textarea>
     </div>
     <div class="field" id="gesture-field" style="display:none">
       <label>Unlock Gesture</label>
@@ -99,11 +99,11 @@ canvas#c{display:block;width:100vw;height:100vh;touch-action:none;cursor:grab}
       </div>
     </div>
     <button type="button" class="primary-btn" id="create-btn" disabled>Generate Shareable Link</button>
-    <p class="note">Link tab tak chalega jab tak aapka tab/app khula hai aur screen on hai. Link bhejne ke baad page refresh mat karna.</p>
+    <p class="note">The link works only while this tab stays open and your screen is on. Do not refresh the page after sharing the link.</p>
   </div>
 </div>
 
-<div id="loading"><div class="pulse-dot"></div><div id="loading-text">Connect ho raha hai...</div></div>
+<div id="loading"><div class="pulse-dot"></div><div id="loading-text">Connecting...</div></div>
 
 <div id="viewer-screen">
   <div id="top-bar">
@@ -173,7 +173,7 @@ canvas#c{display:block;width:100vw;height:100vh;touch-action:none;cursor:grab}
     if (text) loadingText.textContent = text;
   }
 
-  // ---------- image handling (full quality, link mein nahi jaati) ----------
+  // ---------- image handling (full quality, never placed in the link) ----------
   function compressImageToDataUrl(im) {
     const maxDim = 1000;
     const scale = Math.min(1, maxDim / Math.max(im.width, im.height));
@@ -260,10 +260,10 @@ canvas#c{display:block;width:100vw;height:100vh;touch-action:none;cursor:grab}
   }
 
   function startHosting(payload, tries = 0) {
-    if (typeof Peer === 'undefined') { showToast('PeerJS load nahi hua, internet check karo'); createBtn.disabled = false; return; }
+    if (typeof Peer === 'undefined') { showToast('PeerJS failed to load. Check your internet connection'); createBtn.disabled = false; return; }
     stopHosting();
     createBtn.disabled = true;
-    setLoading(true, 'Link ban raha hai...');
+    setLoading(false);
     const id = randomId();
     const peer = new Peer(id);
     hostPeer = peer;
@@ -275,10 +275,10 @@ canvas#c{display:block;width:100vw;height:100vh;touch-action:none;cursor:grab}
       createBtn.disabled = false;
       history.replaceState(null, '', '#peer=' + id);
       keepAwake();
-      launchViewer(payload, true);
+      launchViewer(payload, false);
     });
     peer.on('connection', conn => {
-      conn.on('open', () => { conn.send(payload); showToast('Koi portrait dekh raha hai'); });
+      conn.on('open', () => conn.send(payload));
     });
     peer.on('disconnected', () => { try { peer.reconnect(); } catch (_) {} });
     peer.on('error', err => {
@@ -286,7 +286,7 @@ canvas#c{display:block;width:100vw;height:100vh;touch-action:none;cursor:grab}
         if (err.type === 'unavailable-id' && tries < 3) return startHosting(payload, tries + 1);
         setLoading(false);
         createBtn.disabled = false;
-        showToast('P2P start nahi ho paya. Internet check karo');
+        showToast('Could not start peer-to-peer. Check your internet connection');
       }
     });
   }
@@ -298,13 +298,13 @@ canvas#c{display:block;width:100vw;height:100vh;touch-action:none;cursor:grab}
 
   // ---------- P2P: viewer ----------
   function joinPeer(id) {
-    setLoading(true, 'Connect ho raha hai...');
+    setLoading(true, 'Connecting...');
     const peer = new Peer();
     let got = false;
     const fail = msg => {
       if (got) return;
       setLoading(false);
-      showToast(msg || 'Owner abhi online nahi hai');
+      showToast(msg || 'The owner is not online right now');
       try { peer.destroy(); } catch (_) {}
     };
     const timer = setTimeout(() => fail(), 20000);
@@ -366,12 +366,12 @@ canvas#c{display:block;width:100vw;height:100vh;touch-action:none;cursor:grab}
     }
     try {
       await navigator.clipboard.writeText(url);
-      showToast('Link copy ho gaya! Tab khula rakhna');
+      showToast('Link copied. Keep this tab open');
     } catch (_) {
       const tmp = document.createElement('input');
       tmp.value = url; document.body.appendChild(tmp); tmp.select();
       document.execCommand('copy'); document.body.removeChild(tmp);
-      showToast('Link copy ho gaya! Tab khula rakhna');
+      showToast('Link copied. Keep this tab open');
     }
   }
 
@@ -575,7 +575,7 @@ canvas#c{display:block;width:100vw;height:100vh;touch-action:none;cursor:grab}
   // ---------- init ----------
   const hash = location.hash;
   if (hash.startsWith('#peer=')) {
-    if (typeof Peer === 'undefined') showToast('PeerJS load nahi hua, internet check karo');
+    if (typeof Peer === 'undefined') showToast('PeerJS failed to load. Check your internet connection');
     else joinPeer(hash.slice(6));
   }
   loop();
