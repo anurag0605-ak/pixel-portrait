@@ -1,0 +1,1316 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>Pixel Portrait — Interactive Silk Curtain Reveal</title>
+<style>
+  *, *::before, *::after {
+    box-sizing: border-box;
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  html, body {
+    margin: 0;
+    padding: 0;
+    width: 100%;
+    height: 100%;
+    background: #000;
+    color: #f3f3f3;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
+    overflow: hidden;
+    overscroll-behavior: none;
+  }
+
+  /* ==================== SETUP SCREEN ==================== */
+  #setup-screen {
+    position: fixed;
+    inset: 0;
+    z-index: 20;
+    background: radial-gradient(circle at 50% 0%, #141414 0%, #000 72%);
+    overflow-y: auto;
+    -webkit-overflow-scrolling: touch;
+    display: flex;
+    justify-content: center;
+    align-items: flex-start;
+    padding: 24px 16px 40px;
+    transition: opacity 0.4s ease, visibility 0.4s ease;
+  }
+
+  #setup-screen.hidden {
+    opacity: 0;
+    visibility: hidden;
+    pointer-events: none;
+  }
+
+  .card {
+    width: 100%;
+    max-width: 480px;
+    background: rgba(16, 16, 16, 0.9);
+    border: 1px solid #262626;
+    border-radius: 18px;
+    padding: 22px 20px;
+    box-shadow: 0 24px 64px rgba(0, 0, 0, 0.85);
+    backdrop-filter: blur(12px);
+  }
+
+  .brand {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    margin-bottom: 6px;
+  }
+
+  .brand-dot {
+    width: 10px;
+    height: 10px;
+    border-radius: 2px;
+    background: #fff;
+    box-shadow: 0 0 12px rgba(255, 255, 255, 0.75);
+  }
+
+  h1 {
+    margin: 0;
+    font-size: 20px;
+    font-weight: 600;
+    letter-spacing: -0.02em;
+    color: #fff;
+  }
+
+  .subtitle {
+    margin: 0 0 18px;
+    font-size: 13px;
+    color: #8e8e93;
+    line-height: 1.45;
+  }
+
+  /* Dropzone & Preview */
+  .dropzone {
+    position: relative;
+    width: 100%;
+    min-height: 190px;
+    border: 1.5px dashed #333;
+    border-radius: 14px;
+    background: #090909;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    text-align: center;
+    padding: 18px;
+    cursor: pointer;
+    transition: border-color 0.2s ease, background 0.2s ease;
+    overflow: hidden;
+  }
+
+  .dropzone:hover, .dropzone.dragover {
+    border-color: #fff;
+    background: #111;
+  }
+
+  .dropzone-icon {
+    width: 38px;
+    height: 38px;
+    border-radius: 10px;
+    background: #181818;
+    border: 1px solid #2a2a2a;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    margin-bottom: 10px;
+    color: #fff;
+  }
+
+  .dropzone-title {
+    font-size: 14px;
+    font-weight: 500;
+    color: #eee;
+    margin-bottom: 4px;
+  }
+
+  .dropzone-hint {
+    font-size: 12px;
+    color: #777;
+  }
+
+  #preview-wrap {
+    display: none;
+    position: relative;
+    width: 100%;
+    border-radius: 12px;
+    overflow: hidden;
+    background: #000;
+    border: 1px solid #262626;
+  }
+
+  #preview-canvas {
+    display: block;
+    width: 100%;
+    max-height: 260px;
+    object-fit: contain;
+    background: #000;
+  }
+
+  .change-photo-btn {
+    position: absolute;
+    bottom: 10px;
+    right: 10px;
+    background: rgba(15, 15, 15, 0.85);
+    color: #fff;
+    border: 1px solid #3a3a3a;
+    border-radius: 8px;
+    padding: 6px 11px;
+    font-size: 12px;
+    font-weight: 500;
+    cursor: pointer;
+    backdrop-filter: blur(6px);
+  }
+
+  /* Form Inputs */
+  .field {
+    margin-top: 15px;
+  }
+
+  .field label {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    font-size: 12px;
+    font-weight: 500;
+    color: #b0b0b5;
+    margin-bottom: 6px;
+  }
+
+  .field label span.opt {
+    color: #666;
+    font-weight: 400;
+  }
+
+  input[type="text"], textarea {
+    width: 100%;
+    background: #0c0c0c;
+    border: 1px solid #282828;
+    border-radius: 10px;
+    padding: 11px 12px;
+    color: #fff;
+    font-family: inherit;
+    font-size: 14px;
+    outline: none;
+    transition: border-color 0.2s ease;
+  }
+
+  input[type="text"]:focus, textarea:focus {
+    border-color: #777;
+  }
+
+  textarea {
+    resize: vertical;
+    min-height: 70px;
+    line-height: 1.4;
+  }
+
+  /* Unlock Method Selector */
+  .gesture-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    margin-top: 6px;
+  }
+
+  .gesture-option {
+    background: #0c0c0c;
+    border: 1px solid #282828;
+    border-radius: 10px;
+    padding: 10px;
+    cursor: pointer;
+    text-align: left;
+    color: #aaa;
+    transition: all 0.2s ease;
+  }
+
+  .gesture-option.active {
+    background: #191919;
+    border-color: #fff;
+    color: #fff;
+  }
+
+  .gesture-option strong {
+    display: block;
+    font-size: 12.5px;
+    margin-bottom: 2px;
+  }
+
+  .gesture-option small {
+    display: block;
+    font-size: 11px;
+    color: #777;
+  }
+
+  .gesture-option.active small {
+    color: #bbb;
+  }
+
+  /* Primary Button */
+  .primary-btn {
+    margin-top: 20px;
+    width: 100%;
+    background: #fff;
+    color: #000;
+    border: none;
+    border-radius: 11px;
+    padding: 13px 16px;
+    font-size: 14.5px;
+    font-weight: 600;
+    cursor: pointer;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    transition: transform 0.15s ease, opacity 0.2s ease;
+  }
+
+  .primary-btn:disabled {
+    opacity: 0.35;
+    cursor: not-allowed;
+  }
+
+  .primary-btn:not(:disabled):active {
+    transform: scale(0.985);
+  }
+
+  /* ==================== VIEWER SCREEN ==================== */
+  #viewer-screen {
+    position: fixed;
+    inset: 0;
+    z-index: 1;
+    display: none;
+  }
+
+  #viewer-screen.active {
+    display: block;
+  }
+
+  canvas#c {
+    display: block;
+    width: 100vw;
+    height: 100vh;
+    touch-action: none;
+    cursor: grab;
+  }
+
+  canvas#c:active {
+    cursor: grabbing;
+  }
+
+  /* Floating Top Bar */
+  #top-bar {
+    position: fixed;
+    top: max(12px, env(safe-area-inset-top));
+    left: 12px;
+    right: 12px;
+    z-index: 10;
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    pointer-events: none;
+  }
+
+  .pill-group {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    background: rgba(16, 16, 16, 0.72);
+    border: 1px solid rgba(255, 255, 255, 0.12);
+    border-radius: 12px;
+    padding: 6px;
+    backdrop-filter: blur(10px);
+    pointer-events: auto;
+  }
+
+  .icon-btn {
+    background: transparent;
+    color: #e5e5e5;
+    border: none;
+    border-radius: 8px;
+    padding: 7px 10px;
+    font-size: 12.5px;
+    font-weight: 500;
+    cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    transition: background 0.15s ease, color 0.15s ease;
+    white-space: nowrap;
+  }
+
+  .icon-btn:hover {
+    background: rgba(255, 255, 255, 0.1);
+    color: #fff;
+  }
+
+  .icon-btn.accent {
+    background: #fff;
+    color: #000;
+    font-weight: 600;
+  }
+
+  .icon-btn.accent:hover {
+    background: #e6e6e6;
+  }
+
+  #portrait-title-badge {
+    padding: 4px 10px;
+    font-size: 12.5px;
+    font-weight: 500;
+    color: #ddd;
+    max-width: 160px;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  /* Hidden Secret Hint & Progress Pill */
+  #secret-hud {
+    position: fixed;
+    bottom: max(18px, env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    z-index: 10;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    gap: 8px;
+    width: min(320px, calc(100vw - 32px));
+    pointer-events: none;
+    transition: opacity 0.35s ease, transform 0.35s ease;
+  }
+
+  #secret-hud.visible {
+    display: flex;
+  }
+
+  .secret-pill {
+    background: rgba(18, 18, 18, 0.78);
+    border: 1px solid rgba(255, 255, 255, 0.16);
+    border-radius: 999px;
+    padding: 8px 15px;
+    font-size: 12.5px;
+    color: #f0f0f0;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    backdrop-filter: blur(10px);
+    box-shadow: 0 8px 28px rgba(0, 0, 0, 0.7);
+    text-align: center;
+  }
+
+  .pulse-dot {
+    width: 7px;
+    height: 7px;
+    border-radius: 50%;
+    background: #fff;
+    animation: pulse 1.6s infinite ease-in-out;
+    flex-shrink: 0;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 0.35; transform: scale(0.9); }
+    50% { opacity: 1; transform: scale(1.25); }
+  }
+
+  .progress-track {
+    width: 160px;
+    height: 3px;
+    background: rgba(255, 255, 255, 0.14);
+    border-radius: 999px;
+    overflow: hidden;
+  }
+
+  .progress-fill {
+    width: 0%;
+    height: 100%;
+    background: #fff;
+    border-radius: 999px;
+    transition: width 0.08s linear;
+  }
+
+  /* Unlocked Secret Message Modal */
+  #secret-modal {
+    position: fixed;
+    inset: 0;
+    z-index: 30;
+    background: rgba(0, 0, 0, 0.72);
+    backdrop-filter: blur(10px);
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 20px;
+    opacity: 0;
+    visibility: hidden;
+    transition: opacity 0.35s ease, visibility 0.35s ease;
+  }
+
+  #secret-modal.open {
+    opacity: 1;
+    visibility: visible;
+  }
+
+  .secret-card {
+    width: 100%;
+    max-width: 390px;
+    background: #111;
+    border: 1px solid #333;
+    border-radius: 18px;
+    padding: 24px 22px;
+    text-align: center;
+    box-shadow: 0 24px 60px rgba(0, 0, 0, 0.9);
+    transform: translateY(14px) scale(0.96);
+    transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  #secret-modal.open .secret-card {
+    transform: translateY(0) scale(1);
+  }
+
+  .secret-badge {
+    display: inline-block;
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.12em;
+    color: #999;
+    background: #1b1b1b;
+    border: 1px solid #2b2b2b;
+    padding: 4px 10px;
+    border-radius: 999px;
+    margin-bottom: 12px;
+  }
+
+  .secret-title {
+    margin: 0 0 10px;
+    font-size: 18px;
+    font-weight: 600;
+    color: #fff;
+  }
+
+  .secret-body {
+    margin: 0 0 20px;
+    font-size: 15px;
+    line-height: 1.55;
+    color: #e4e4e7;
+    white-space: pre-wrap;
+    word-break: break-word;
+  }
+
+  .secret-close-btn {
+    background: #fff;
+    color: #000;
+    border: none;
+    border-radius: 10px;
+    padding: 10px 22px;
+    font-size: 13.5px;
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  /* Toast Notification */
+  #toast {
+    position: fixed;
+    top: 66px;
+    left: 50%;
+    transform: translateX(-50%) translateY(-10px);
+    z-index: 40;
+    background: #fff;
+    color: #000;
+    font-size: 13px;
+    font-weight: 600;
+    padding: 9px 16px;
+    border-radius: 999px;
+    box-shadow: 0 10px 30px rgba(0, 0, 0, 0.6);
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.25s ease, transform 0.25s ease;
+    white-space: nowrap;
+  }
+
+  #toast.show {
+    opacity: 1;
+    transform: translateX(-50%) translateY(0);
+  }
+
+  @media (max-width: 480px) {
+    #portrait-title-badge {
+      display: none;
+    }
+    .icon-btn span.hide-xs {
+      display: none;
+    }
+    .icon-btn {
+      padding: 8px 10px;
+    }
+  }
+</style>
+</head>
+<body>
+
+  <!-- ==================== SETUP PAGE ==================== -->
+  <div id="setup-screen">
+    <div class="card">
+      <div class="brand">
+        <div class="brand-dot"></div>
+        <h1>Pixel Portrait</h1>
+      </div>
+      <p class="subtitle">Upload a photo to turn it into an interactive silk-curtain pixel portrait with a shareable link & hidden note.</p>
+
+      <input type="file" id="file-input" accept="image/*" hidden>
+
+      <div id="dropzone" class="dropzone">
+        <div class="dropzone-icon">
+          <svg width="20" height="20" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 16V4m0 0l-4 4m4-4l4 4M4 16v2a2 2 0 002 2h12a2 2 0 002-2v-2"/>
+          </svg>
+        </div>
+        <div class="dropzone-title">Tap to choose or drop a photo</div>
+        <div class="dropzone-hint">Portraits & high-contrast images look best</div>
+      </div>
+
+      <div id="preview-wrap">
+        <canvas id="preview-canvas"></canvas>
+        <button type="button" class="change-photo-btn" id="change-photo-btn">Change Photo</button>
+      </div>
+
+      <div class="field">
+        <label for="title-input">Portrait Title <span class="opt">Optional</span></label>
+        <input type="text" id="title-input" maxlength="40" placeholder="e.g. For You, Midnight Memories...">
+      </div>
+
+      <div class="field">
+        <label for="secret-input">Hidden Secret Message <span class="opt">Optional</span></label>
+        <textarea id="secret-input" maxlength="280" placeholder="Write a secret message that unlocks when they interact with the curtain..."></textarea>
+      </div>
+
+      <div class="field" id="gesture-field" style="display:none;">
+        <label>Unlock Gesture</label>
+        <div class="gesture-grid">
+          <button type="button" class="gesture-option active" data-mode="hold">
+            <strong>Hold / Long-Press</strong>
+            <small>Press & hold 1.6s to unlock</small>
+          </button>
+          <button type="button" class="gesture-option" data-mode="rub">
+            <strong>Rub / Swipe Curtain</strong>
+            <small>Sweep across pixels to reveal</small>
+          </button>
+        </div>
+      </div>
+
+      <button type="button" class="primary-btn" id="create-btn" disabled>
+        <span>Generate Shareable Link & Preview</span>
+        <svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M5 12h14m-6-6l6 6-6 6"/>
+        </svg>
+      </button>
+    </div>
+  </div>
+
+  <!-- ==================== VIEWER PAGE ==================== -->
+  <div id="viewer-screen">
+    <div id="top-bar">
+      <div class="pill-group">
+        <button type="button" class="icon-btn" id="new-btn" title="Create New Portrait">
+          <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M12 4v16m8-8H4"/>
+          </svg>
+          <span>Create New</span>
+        </button>
+        <span id="portrait-title-badge" style="display:none;"></span>
+      </div>
+
+      <div class="pill-group">
+        <button type="button" class="icon-btn" id="view-secret-btn" style="display:none;" title="View Unlocked Message">
+          <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/>
+            <path stroke-linecap="round" stroke-linejoin="round" d="M2.458 12C3.732 7.943 7.523 5 12 5c4.478 0 8.268 2.943 9.542 7-1.274 4.057-5.064 7-9.542 7-4.477 0-8.268-2.943-9.542-7z"/>
+          </svg>
+          <span class="hide-xs">Secret</span>
+        </button>
+
+        <button type="button" class="icon-btn" id="replay-btn" title="Replay Fall Animation">
+          <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M4 4v5h.582m15.356 2A8.001 8.001 0 004.582 9m0 0H9m11 11v-5h-.581m0 0a8.003 8.003 0 01-15.357-2m15.357 2H15"/>
+          </svg>
+          <span class="hide-xs">Replay</span>
+        </button>
+
+        <button type="button" class="icon-btn accent" id="share-btn">
+          <svg width="15" height="15" fill="none" stroke="currentColor" stroke-width="2.2" viewBox="0 0 24 24">
+            <path stroke-linecap="round" stroke-linejoin="round" d="M8.684 13.342C8.886 12.938 9 12.482 9 12c0-.482-.114-.938-.316-1.342m0 2.684a3 3 0 110-2.684m0 2.684l6.632 3.316m-6.632-6l6.632-3.316m0 0a3 3 0 105.367-2.684 3 3 0 00-5.367 2.684zm0 9.316a3 3 0 105.368 2.684 3 3 0 00-5.368-2.684z"/>
+          </svg>
+          <span>Share Link</span>
+        </button>
+      </div>
+    </div>
+
+    <div id="secret-hud">
+      <div class="secret-pill">
+        <span class="pulse-dot"></span>
+        <span id="secret-hint-text">Press & hold anywhere to unlock hidden message</span>
+      </div>
+      <div class="progress-track">
+        <div class="progress-fill" id="secret-progress"></div>
+      </div>
+    </div>
+
+    <canvas id="c"></canvas>
+  </div>
+
+  <!-- ==================== SECRET UNLOCKED MODAL ==================== -->
+  <div id="secret-modal">
+    <div class="secret-card">
+      <div class="secret-badge">Hidden Note Unlocked</div>
+      <h3 class="secret-title" id="modal-title">Secret Message</h3>
+      <p class="secret-body" id="modal-body"></p>
+      <button type="button" class="secret-close-btn" id="modal-close-btn">Back to Curtain</button>
+    </div>
+  </div>
+
+  <div id="toast">Link copied to clipboard!</div>
+
+<script>
+(() => {
+  // ==================== DOM ELEMENTS ====================
+  const setupScreen = document.getElementById('setup-screen');
+  const viewerScreen = document.getElementById('viewer-screen');
+  const fileInput = document.getElementById('file-input');
+  const dropzone = document.getElementById('dropzone');
+  const previewWrap = document.getElementById('preview-wrap');
+  const previewCanvas = document.getElementById('preview-canvas');
+  const changePhotoBtn = document.getElementById('change-photo-btn');
+  const titleInput = document.getElementById('title-input');
+  const secretInput = document.getElementById('secret-input');
+  const gestureField = document.getElementById('gesture-field');
+  const gestureOptions = document.querySelectorAll('.gesture-option');
+  const createBtn = document.getElementById('create-btn');
+
+  const newBtn = document.getElementById('new-btn');
+  const replayBtn = document.getElementById('replay-btn');
+  const shareBtn = document.getElementById('share-btn');
+  const viewSecretBtn = document.getElementById('view-secret-btn');
+  const portraitTitleBadge = document.getElementById('portrait-title-badge');
+
+  const secretHud = document.getElementById('secret-hud');
+  const secretHintText = document.getElementById('secret-hint-text');
+  const secretProgressBar = document.getElementById('secret-progress');
+  const secretModal = document.getElementById('secret-modal');
+  const modalTitle = document.getElementById('modal-title');
+  const modalBody = document.getElementById('modal-body');
+  const modalCloseBtn = document.getElementById('modal-close-btn');
+  const toastEl = document.getElementById('toast');
+
+  const canvas = document.getElementById('c');
+  const ctx = canvas.getContext('2d');
+
+  // ==================== APP STATE ====================
+  let selectedDataUrl = null;
+  let unlockMode = 'hold';
+  let activeConfig = {
+    img: null,
+    title: '',
+    secret: '',
+    mode: 'hold'
+  };
+
+  let unlockProgress = 0;
+  let isUnlocked = false;
+  let isHolding = false;
+  let rubDistance = 0;
+
+  // ==================== PARTICLE & SILK CURTAIN PHYSICS ====================
+  // Finer CELL (2px instead of 3px) makes facial details much cleaner & sharper
+  const CELL = 2;
+  const SPREAD_MS = 3700;
+  const FALL_MS = 2000;
+
+  const RADIUS = 135;
+  const STIFFNESS = 0.21;
+  const DAMPING = 0.76;
+  const CONTRAST = 1.25;
+  const THRESHOLD = 10;
+
+  let particles = [];
+  let img = null;
+  let t0 = 0;
+  let frame = 0;
+
+  const mouse = {
+    x: -9999,
+    y: -9999,
+    sx: -9999,
+    sy: -9999,
+    prevSx: -9999,
+    prevSy: -9999,
+    vx: 0,
+    vy: 0,
+    active: false,
+    power: 0
+  };
+
+  const easeOutQuart = t => 1 - Math.pow(1 - t, 4);
+
+  function showToast(msg) {
+    toastEl.textContent = msg;
+    toastEl.classList.add('show');
+    clearTimeout(showToast._t);
+    showToast._t = setTimeout(() => toastEl.classList.remove('show'), 2600);
+  }
+
+  // ==================== HIGH-CLARITY IMAGE ENCODING ====================
+  function compressImageToDataUrl(imageObj) {
+    // Increased from 240 -> 500px and JPEG quality 0.68 -> 0.88 for clean, crisp portraits
+    const maxDim = 500;
+    const scale = Math.min(1, maxDim / Math.max(imageObj.width, imageObj.height));
+    const w = Math.max(40, Math.round(imageObj.width * scale));
+    const h = Math.max(40, Math.round(imageObj.height * scale));
+
+    const off = document.createElement('canvas');
+    off.width = w;
+    off.height = h;
+    const octx = off.getContext('2d');
+    octx.imageSmoothingEnabled = true;
+    octx.imageSmoothingQuality = 'high';
+    octx.drawImage(imageObj, 0, 0, w, h);
+
+    // Convert to clean grayscale
+    const imgData = octx.getImageData(0, 0, w, h);
+    const d = imgData.data;
+    for (let i = 0; i < d.length; i += 4) {
+      const g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      d[i] = d[i + 1] = d[i + 2] = g;
+    }
+    octx.putImageData(imgData, 0, 0);
+
+    return off.toDataURL('image/jpeg', 0.88);
+  }
+
+  function renderPreview(imageObj) {
+    const maxW = 540;
+    const scale = Math.min(1, maxW / imageObj.width);
+    previewCanvas.width = Math.round(imageObj.width * scale);
+    previewCanvas.height = Math.round(imageObj.height * scale);
+    const pctx = previewCanvas.getContext('2d');
+    pctx.imageSmoothingEnabled = true;
+    pctx.imageSmoothingQuality = 'high';
+    pctx.drawImage(imageObj, 0, 0, previewCanvas.width, previewCanvas.height);
+
+    const id = pctx.getImageData(0, 0, previewCanvas.width, previewCanvas.height);
+    const d = id.data;
+    for (let i = 0; i < d.length; i += 4) {
+      let g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+      g = Math.max(0, Math.min(255, (g - 128) * CONTRAST + 128));
+      d[i] = d[i + 1] = d[i + 2] = g;
+    }
+    pctx.putImageData(id, 0, 0);
+
+    dropzone.style.display = 'none';
+    previewWrap.style.display = 'block';
+    createBtn.disabled = false;
+  }
+
+  function handleUploadedFile(file) {
+    if (!file || !file.type.startsWith('image/')) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const im = new Image();
+      im.onload = () => {
+        selectedDataUrl = compressImageToDataUrl(im);
+        renderPreview(im);
+      };
+      im.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  }
+
+  // ==================== SETUP EVENTS ====================
+  dropzone.addEventListener('click', () => fileInput.click());
+  changePhotoBtn.addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', e => e.target.files[0] && handleUploadedFile(e.target.files[0]));
+
+  dropzone.addEventListener('dragover', e => {
+    e.preventDefault();
+    dropzone.classList.add('dragover');
+  });
+  dropzone.addEventListener('dragleave', () => dropzone.classList.remove('dragover'));
+  dropzone.addEventListener('drop', e => {
+    e.preventDefault();
+    dropzone.classList.remove('dragover');
+    if (e.dataTransfer.files[0]) handleUploadedFile(e.dataTransfer.files[0]);
+  });
+
+  secretInput.addEventListener('input', () => {
+    gestureField.style.display = secretInput.value.trim().length > 0 ? 'block' : 'none';
+  });
+
+  gestureOptions.forEach(btn => {
+    btn.addEventListener('click', () => {
+      gestureOptions.forEach(b => b.classList.remove('active'));
+      btn.classList.add('active');
+      unlockMode = btn.dataset.mode;
+    });
+  });
+
+  // ==================== URL HASH ENCODING / DECODING ====================
+  function encodePayload(payload) {
+    const json = JSON.stringify(payload);
+    const bytes = new TextEncoder().encode(json);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
+
+  function decodePayload(hashStr) {
+    try {
+      let b64 = hashStr.replace(/-/g, '+').replace(/_/g, '/');
+      while (b64.length % 4) b64 += '=';
+      const bin = atob(b64);
+      const bytes = new Uint8Array(bin.length);
+      for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
+      const json = new TextDecoder().decode(bytes);
+      return JSON.parse(json);
+    } catch (err) {
+      return null;
+    }
+  }
+
+  createBtn.addEventListener('click', () => {
+    if (!selectedDataUrl) return;
+    const payload = {
+      i: selectedDataUrl,
+      t: titleInput.value.trim(),
+      s: secretInput.value.trim(),
+      m: unlockMode
+    };
+    const encoded = encodePayload(payload);
+    history.replaceState(null, '', '#data=' + encoded);
+    launchViewer(payload, true);
+  });
+
+  // ==================== LAUNCH VIEWER ====================
+  function launchViewer(payload, autoCopy = false) {
+    activeConfig = {
+      img: payload.i,
+      title: payload.t || '',
+      secret: payload.s || '',
+      mode: payload.m || 'hold'
+    };
+
+    unlockProgress = 0;
+    isUnlocked = false;
+    isHolding = false;
+    rubDistance = 0;
+    secretProgressBar.style.width = '0%';
+    viewSecretBtn.style.display = 'none';
+    secretModal.classList.remove('open');
+
+    if (activeConfig.title) {
+      portraitTitleBadge.textContent = activeConfig.title;
+      portraitTitleBadge.style.display = 'inline-block';
+    } else {
+      portraitTitleBadge.style.display = 'none';
+    }
+
+    if (activeConfig.secret) {
+      secretHud.classList.add('visible');
+      secretHintText.textContent =
+        activeConfig.mode === 'rub'
+          ? 'Sweep across the silk curtain to reveal hidden note'
+          : 'Press & hold anywhere to unlock hidden note';
+    } else {
+      secretHud.classList.remove('visible');
+    }
+
+    const im = new Image();
+    im.onload = () => {
+      img = im;
+      setupScreen.classList.add('hidden');
+      viewerScreen.classList.add('active');
+      resize();
+      build();
+      if (autoCopy) copyShareLink();
+    };
+    im.src = activeConfig.img;
+  }
+
+  async function copyShareLink() {
+    const shareUrl = window.location.href;
+    if (navigator.share && /Mobi|Android|iPhone|iPad/i.test(navigator.userAgent)) {
+      try {
+        await navigator.share({
+          title: activeConfig.title || 'Pixel Portrait',
+          text: 'Touch & sweep this interactive silk pixel portrait ✨',
+          url: shareUrl
+        });
+        return;
+      } catch (_) {}
+    }
+
+    try {
+      await navigator.clipboard.writeText(shareUrl);
+      showToast('Shareable link copied to clipboard!');
+    } catch (_) {
+      const tmp = document.createElement('input');
+      tmp.value = shareUrl;
+      document.body.appendChild(tmp);
+      tmp.select();
+      document.execCommand('copy');
+      document.body.removeChild(tmp);
+      showToast('Shareable link copied!');
+    }
+  }
+
+  // ==================== CANVAS & SILK CURTAIN SIMULATION ====================
+  function resize() {
+    canvas.width = innerWidth * devicePixelRatio;
+    canvas.height = innerHeight * devicePixelRatio;
+    ctx.setTransform(devicePixelRatio, 0, 0, devicePixelRatio, 0, 0);
+  }
+
+  addEventListener('resize', () => {
+    if (!viewerScreen.classList.contains('active')) return;
+    resize();
+    if (img) build();
+  });
+
+  function build() {
+    const W = innerWidth;
+    const H = innerHeight;
+    const s = Math.min(W / img.width, H / img.height) * 0.90;
+    const w = Math.floor(img.width * s);
+    const h = Math.floor(img.height * s);
+    const ox = Math.floor((W - w) / 2);
+    const oy = Math.floor((H - h) / 2);
+
+    const off = document.createElement('canvas');
+    off.width = w;
+    off.height = h;
+    const o = off.getContext('2d', { willReadFrequently: true });
+    o.imageSmoothingEnabled = true;
+    o.imageSmoothingQuality = 'high';
+    o.drawImage(img, 0, 0, w, h);
+    const d = o.getImageData(0, 0, w, h).data;
+
+    // Auto-scale step slightly on ultra-large 4K monitors so 60fps stays smooth
+    const step = (w * h > 420000) ? 3 : CELL;
+
+    particles = [];
+    for (let y = 0; y < h; y += step) {
+      const ny = y / (h || 1);
+      const drape = 0.18 + 0.82 * Math.pow(ny, 0.72);
+
+      for (let x = 0; x < w; x += step) {
+        const i = (y * w + x) * 4;
+        if (d[i + 3] < 50) continue;
+        let g = 0.299 * d[i] + 0.587 * d[i + 1] + 0.114 * d[i + 2];
+        g = Math.max(0, Math.min(255, (g - 128) * CONTRAST + 128));
+        if (g < THRESHOLD) continue;
+
+        const hx = ox + x;
+        const hy = oy + y;
+        particles.push({
+          hx,
+          hy,
+          x: hx,
+          y: hy,
+          vx: 0,
+          vy: 0,
+          g,
+          b: g,
+          drape,
+          nx: x / (w || 1),
+          ny,
+          baseSize: step,
+          size: step,
+          wob: Math.random() * 6.28,
+          sx: 0,
+          sy: 0,
+          delay: 0,
+          alpha: 0,
+          done: false
+        });
+      }
+    }
+    intro();
+  }
+
+  function intro() {
+    t0 = performance.now();
+    let minY = Infinity;
+    let maxY = -Infinity;
+    for (const p of particles) {
+      if (p.hy < minY) minY = p.hy;
+      if (p.hy > maxY) maxY = p.hy;
+    }
+    const range = (maxY - minY) || 1;
+    for (const p of particles) {
+      p.sx = p.hx + (Math.random() - 0.5) * 24;
+      p.sy = -60 - Math.random() * innerHeight * 0.5;
+      p.x = p.sx;
+      p.y = p.sy;
+      p.vx = 0;
+      p.vy = 0;
+      p.alpha = 0;
+      p.done = false;
+      p.size = p.baseSize;
+      p.delay = ((p.hy - minY) / range) * SPREAD_MS + Math.random() * 500;
+    }
+  }
+
+  function triggerSecretUnlock() {
+    if (isUnlocked) return;
+    isUnlocked = true;
+    unlockProgress = 1;
+    secretProgressBar.style.width = '100%';
+    secretHud.classList.remove('visible');
+    viewSecretBtn.style.display = 'inline-flex';
+
+    for (const p of particles) {
+      const dx = p.hx - mouse.sx;
+      const dy = p.hy - mouse.sy;
+      const dist = Math.hypot(dx, dy) + 1;
+      const push = Math.min(28, 1800 / dist) * p.drape;
+      p.vx += (dx / dist) * push;
+      p.vy += (dy / dist) * push * 0.6;
+    }
+
+    modalTitle.textContent = activeConfig.title || 'Secret Message';
+    modalBody.textContent = activeConfig.secret;
+    setTimeout(() => secretModal.classList.add('open'), 260);
+  }
+
+  function update() {
+    frame++;
+    const now = performance.now() - t0;
+
+    if (mouse.sx < -999 && mouse.x > -999) {
+      mouse.sx = mouse.prevSx = mouse.x;
+      mouse.sy = mouse.prevSy = mouse.y;
+    }
+
+    mouse.prevSx = mouse.sx;
+    mouse.prevSy = mouse.sy;
+    mouse.sx += (mouse.x - mouse.sx) * 0.48;
+    mouse.sy += (mouse.y - mouse.sy) * 0.48;
+
+    const instVx = mouse.sx - mouse.prevSx;
+    const instVy = mouse.sy - mouse.prevSy;
+    mouse.vx = mouse.vx * 0.65 + instVx * 0.35;
+    mouse.vy = mouse.vy * 0.65 + instVy * 0.35;
+
+    mouse.power += ((mouse.active ? 1 : 0) - mouse.power) * 0.28;
+
+    if (activeConfig.secret && !isUnlocked && viewerScreen.classList.contains('active')) {
+      if (activeConfig.mode === 'hold') {
+        if (isHolding) {
+          unlockProgress = Math.min(1, unlockProgress + 0.011);
+        } else {
+          unlockProgress = Math.max(0, unlockProgress - 0.02);
+        }
+      } else if (activeConfig.mode === 'rub' && mouse.active) {
+        const speed = Math.hypot(instVx, instVy);
+        if (speed > 1.5 && speed < 140) {
+          rubDistance += speed;
+          unlockProgress = Math.min(1, rubDistance / 1650);
+        }
+      }
+      secretProgressBar.style.width = (unlockProgress * 100).toFixed(1) + '%';
+      if (unlockProgress >= 1) triggerSecretUnlock();
+    }
+
+    const speedMag = Math.hypot(mouse.vx, mouse.vy);
+
+    for (const p of particles) {
+      if (!p.done) {
+        const t = Math.min(1, Math.max(0, (now - p.delay) / FALL_MS));
+        if (t <= 0) {
+          p.alpha = 0;
+          continue;
+        }
+        const e = easeOutQuart(t);
+        p.x = p.sx + (p.hx - p.sx) * e;
+        p.y = p.sy + (p.hy - p.sy) * e;
+        p.alpha = Math.min(1, t * 3);
+        if (t >= 1) {
+          p.done = true;
+          p.x = p.hx;
+          p.y = p.hy;
+          p.vx = 0;
+          p.vy = 0;
+          p.alpha = 1;
+        }
+        continue;
+      }
+
+      const breeze = Math.sin(frame * 0.028 + p.nx * 5.0 + p.ny * 2.2) * 0.6 * p.drape;
+      let tx = p.hx + breeze;
+      let ty = p.hy + Math.cos(frame * 0.022 + p.wob) * 0.25 * p.drape;
+      let size = p.baseSize;
+      let bright = p.g;
+
+      const dx = p.hx - mouse.sx;
+      const dy = p.hy - mouse.sy;
+      const dist = Math.hypot(dx, dy);
+
+      if (dist < RADIUS && mouse.power > 0.005) {
+        const u = 1 - dist / RADIUS;
+        const falloff = u * u * (3 - 2 * u) * mouse.power;
+        const drapeFactor = p.drape;
+
+        if (isHolding && activeConfig.secret && !isUnlocked && activeConfig.mode === 'hold') {
+          const pull = (0.35 + unlockProgress * 0.45) * falloff;
+          tx -= dx * pull;
+          ty -= dy * pull;
+          size = p.baseSize * (1 + 0.55 * falloff);
+          bright = Math.min(255, p.g * (1 + 0.5 * falloff));
+        } else {
+          const dragX = mouse.vx * 1.45 * falloff * drapeFactor;
+          const dragY = mouse.vy * 0.85 * falloff * drapeFactor;
+
+          const partPush = 16 * falloff * drapeFactor;
+          const invDist = 1 / (dist + 18);
+          const partX = dx * invDist * partPush;
+          const partY = dy * invDist * (partPush * 0.45);
+
+          const wave = Math.sin(dx * 0.085 - frame * 0.24) * (5.5 + speedMag * 0.22) * falloff * drapeFactor;
+          const liftY = -Math.abs(wave) * 0.42;
+
+          tx += dragX + partX + wave;
+          ty += dragY + partY + liftY;
+
+          const foldSlope = Math.cos(dx * 0.085 - frame * 0.24);
+          const shade = 1 + (foldSlope * 0.34 + 0.14) * falloff;
+          bright = Math.max(12, Math.min(255, p.g * shade));
+
+          size = p.baseSize * (1 + Math.max(0, foldSlope) * 0.42 * falloff);
+        }
+      }
+
+      p.vx = (p.vx + (tx - p.x) * STIFFNESS) * DAMPING;
+      p.vy = (p.vy + (ty - p.y) * STIFFNESS) * DAMPING;
+      p.x += p.vx;
+      p.y += p.vy;
+      p.size += (size - p.size) * 0.32;
+      p.b = bright;
+    }
+  }
+
+  function draw() {
+    ctx.globalAlpha = 1;
+    ctx.fillStyle = '#000';
+    ctx.fillRect(0, 0, innerWidth, innerHeight);
+
+    for (let pass = 0; pass < 2; pass++) {
+      for (const p of particles) {
+        if (p.alpha <= 0) continue;
+        const big = p.size > p.baseSize * 1.22;
+        if ((pass === 0) === big) continue;
+        const c = p.b | 0;
+        ctx.globalAlpha = p.alpha;
+        ctx.fillStyle = `rgb(${c},${c},${c})`;
+        const s = p.size;
+        // Tighter gap (-0.35 instead of -0.75) makes the portrait look solid and clean
+        ctx.fillRect(p.x - (s - p.baseSize) / 2, p.y - (s - p.baseSize) / 2, s - 0.35, s - 0.35);
+      }
+    }
+    ctx.globalAlpha = 1;
+  }
+
+  function loop() {
+    if (viewerScreen.classList.contains('active')) {
+      update();
+      draw();
+    }
+    requestAnimationFrame(loop);
+  }
+
+  // ==================== POINTER & TOUCH INTERACTION ====================
+  function setPos(x, y) {
+    mouse.x = x;
+    mouse.y = y;
+    mouse.active = true;
+    if (mouse.sx < -999) {
+      mouse.sx = mouse.prevSx = x;
+      mouse.sy = mouse.prevSy = y;
+    }
+  }
+
+  canvas.addEventListener('pointerdown', e => {
+    setPos(e.clientX, e.clientY);
+    isHolding = true;
+  });
+
+  addEventListener('pointermove', e => {
+    if (!viewerScreen.classList.contains('active')) return;
+    setPos(e.clientX, e.clientY);
+  });
+
+  addEventListener('pointerup', () => {
+    isHolding = false;
+    if (navigator.maxTouchPoints > 0) {
+      mouse.active = false;
+    }
+  });
+
+  addEventListener('pointercancel', () => {
+    isHolding = false;
+    mouse.active = false;
+  });
+
+  document.addEventListener('mouseleave', () => {
+    isHolding = false;
+    mouse.active = false;
+  });
+
+  // ==================== VIEWER CONTROLS ====================
+  replayBtn.addEventListener('click', () => {
+    if (particles.length) intro();
+  });
+
+  shareBtn.addEventListener('click', copyShareLink);
+
+  viewSecretBtn.addEventListener('click', () => {
+    modalTitle.textContent = activeConfig.title || 'Secret Message';
+    modalBody.textContent = activeConfig.secret;
+    secretModal.classList.add('open');
+  });
+
+  modalCloseBtn.addEventListener('click', () => {
+    secretModal.classList.remove('open');
+  });
+
+  secretModal.addEventListener('click', e => {
+    if (e.target === secretModal) secretModal.classList.remove('open');
+  });
+
+  newBtn.addEventListener('click', () => {
+    viewerScreen.classList.remove('active');
+    setupScreen.classList.remove('hidden');
+    history.replaceState(null, '', window.location.pathname + window.location.search);
+  });
+
+  // ==================== INITIALIZATION (CHECK SHARED LINK) ====================
+  function checkUrlHash() {
+    const hash = window.location.hash;
+    if (hash && hash.startsWith('#data=')) {
+      const payload = decodePayload(hash.slice(6));
+      if (payload && payload.i) {
+        launchViewer(payload, false);
+        return;
+      }
+    }
+  }
+
+  window.addEventListener('hashchange', checkUrlHash);
+  checkUrlHash();
+  loop();
+})();
+</script>
+</body>
+</html>
