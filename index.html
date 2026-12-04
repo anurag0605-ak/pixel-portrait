@@ -724,6 +724,9 @@
   let isHolding = false;
   let rubDistance = 0;
 
+  // ==================== SHORT LINK STORAGE (jsonblob.com) ====================
+  const API = 'https://jsonblob.com/api/jsonBlob';
+
   // ==================== PARTICLE & SILK CURTAIN PHYSICS ====================
   // Finer CELL (2px instead of 3px) makes facial details much cleaner & sharper
   const CELL = 2;
@@ -765,7 +768,6 @@
 
   // ==================== HIGH-CLARITY IMAGE ENCODING ====================
   function compressImageToDataUrl(imageObj) {
-    // Increased from 240 -> 500px and JPEG quality 0.68 -> 0.88 for clean, crisp portraits
     const maxDim = 500;
     const scale = Math.min(1, maxDim / Math.max(imageObj.width, imageObj.height));
     const w = Math.max(40, Math.round(imageObj.width * scale));
@@ -857,7 +859,7 @@
     });
   });
 
-  // ==================== URL HASH ENCODING / DECODING ====================
+  // ==================== URL HASH ENCODING / DECODING (fallback long link) ====================
   function encodePayload(payload) {
     const json = JSON.stringify(payload);
     const bytes = new TextEncoder().encode(json);
@@ -880,7 +882,8 @@
     }
   }
 
-  createBtn.addEventListener('click', () => {
+  // ==================== CREATE SHORT LINK ====================
+  createBtn.addEventListener('click', async () => {
     if (!selectedDataUrl) return;
     const payload = {
       i: selectedDataUrl,
@@ -888,8 +891,30 @@
       s: secretInput.value.trim(),
       m: unlockMode
     };
-    const encoded = encodePayload(payload);
-    history.replaceState(null, '', '#data=' + encoded);
+
+    const label = createBtn.querySelector('span');
+    const originalLabel = label.textContent;
+    createBtn.disabled = true;
+    label.textContent = 'Chhota link ban raha hai...';
+
+    try {
+      const res = await fetch(API, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'Accept': 'application/json' },
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) throw new Error('upload failed');
+      const id = (res.headers.get('Location') || '').split('/').pop();
+      if (!id) throw new Error('no id');
+      history.replaceState(null, '', '#id=' + id);
+    } catch (_) {
+      // fallback: purana lamba link
+      history.replaceState(null, '', '#data=' + encodePayload(payload));
+      showToast('Short link nahi bana, lamba link use hua');
+    }
+
+    label.textContent = originalLabel;
+    createBtn.disabled = false;
     launchViewer(payload, true);
   });
 
@@ -1215,7 +1240,6 @@
         ctx.globalAlpha = p.alpha;
         ctx.fillStyle = `rgb(${c},${c},${c})`;
         const s = p.size;
-        // Tighter gap (-0.35 instead of -0.75) makes the portrait look solid and clean
         ctx.fillRect(p.x - (s - p.baseSize) / 2, p.y - (s - p.baseSize) / 2, s - 0.35, s - 0.35);
       }
     }
@@ -1296,14 +1320,26 @@
   });
 
   // ==================== INITIALIZATION (CHECK SHARED LINK) ====================
-  function checkUrlHash() {
+  async function checkUrlHash() {
     const hash = window.location.hash;
-    if (hash && hash.startsWith('#data=')) {
-      const payload = decodePayload(hash.slice(6));
-      if (payload && payload.i) {
-        launchViewer(payload, false);
-        return;
+
+    // Short link: #id=xxxx
+    if (hash.startsWith('#id=')) {
+      try {
+        const r = await fetch(API + '/' + hash.slice(4), { headers: { 'Accept': 'application/json' } });
+        if (!r.ok) throw new Error('not found');
+        const payload = await r.json();
+        if (payload && payload.i) launchViewer(payload, false);
+      } catch (_) {
+        showToast('Portrait load nahi ho paya');
       }
+      return;
+    }
+
+    // Old long link: #data=xxxx
+    if (hash.startsWith('#data=')) {
+      const payload = decodePayload(hash.slice(6));
+      if (payload && payload.i) launchViewer(payload, false);
     }
   }
 
