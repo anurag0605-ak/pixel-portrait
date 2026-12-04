@@ -65,6 +65,12 @@ canvas#c{display:block;width:100vw;height:100vh;touch-action:none;cursor:grab}
 #toast.show{opacity:1;transform:translateX(-50%)}
 #loading{position:fixed;inset:0;z-index:25;background:#000;display:none;align-items:center;justify-content:center;flex-direction:column;gap:12px;font-size:14px;color:#aaa;text-align:center;padding:20px}
 #loading.show{display:flex}
+.join-box{margin-top:22px;padding-top:18px;border-top:1px solid #262626}
+.join-title{font-size:12px;font-weight:500;color:#b0b0b5;margin-bottom:8px}
+.join-row{display:flex;gap:8px}
+.join-row input{flex:1;width:auto;text-transform:uppercase;letter-spacing:.2em;font-weight:600;text-align:center}
+.join-btn{background:#1b1b1b;color:#fff;border:1px solid #3a3a3a;border-radius:10px;padding:0 18px;font-size:13.5px;font-weight:600;cursor:pointer}
+.join-btn:hover{border-color:#fff}
 @media(max-width:480px){#portrait-title-badge{display:none}.hide-xs{display:none}}
 </style>
 </head>
@@ -99,7 +105,14 @@ canvas#c{display:block;width:100vw;height:100vh;touch-action:none;cursor:grab}
       </div>
     </div>
     <button type="button" class="primary-btn" id="create-btn" disabled>Generate Shareable Link</button>
-    <p class="note">The link works only while this tab stays open and your screen is on. Do not refresh the page after sharing the link.</p>
+    <p class="note">The link works only while this tab stays open and your screen is on. Do not refresh the page after sharing the link. If the link does not open for someone, they can type the 6-character code below instead.</p>
+    <div class="join-box">
+      <div class="join-title">Have a code? Enter it to view a portrait</div>
+      <div class="join-row">
+        <input type="text" id="code-input" maxlength="6" placeholder="ABC123" autocomplete="off" autocapitalize="characters" spellcheck="false">
+        <button type="button" class="join-btn" id="join-btn">Connect</button>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -112,6 +125,7 @@ canvas#c{display:block;width:100vw;height:100vh;touch-action:none;cursor:grab}
       <span id="portrait-title-badge" style="display:none"></span>
     </div>
     <div class="pill-group">
+      <button type="button" class="icon-btn" id="code-btn" style="display:none" title="Tap to copy the code"></button>
       <button type="button" class="icon-btn" id="view-secret-btn" style="display:none">&#128065; <span class="hide-xs">Secret</span></button>
       <button type="button" class="icon-btn" id="replay-btn">&#8635; <span class="hide-xs">Replay</span></button>
       <button type="button" class="icon-btn accent" id="share-btn">Share Link</button>
@@ -148,12 +162,14 @@ canvas#c{display:block;width:100vw;height:100vh;touch-action:none;cursor:grab}
   const modalTitle = $('modal-title'), modalBody = $('modal-body');
   const toastEl = $('toast'), loadingEl = $('loading'), loadingText = $('loading-text');
   const canvas = $('c'), ctx = canvas.getContext('2d');
+  const codeInput = $('code-input'), joinBtn = $('join-btn'), codeBtn = $('code-btn');
 
   // ---------- state ----------
   let selectedDataUrl = null, unlockMode = 'hold';
   let activeConfig = { img: null, title: '', secret: '', mode: 'hold' };
   let unlockProgress = 0, isUnlocked = false, isHolding = false, rubDistance = 0;
-  let hostPeer = null, wakeLock = null;
+  let hostPeer = null, wakeLock = null, currentCode = '';
+  const PREFIX = 'pixelportrait-';
 
   // ---------- physics constants ----------
   const CELL = 2, SPREAD_MS = 3700, FALL_MS = 2000;
@@ -243,9 +259,11 @@ canvas#c{display:block;width:100vw;height:100vh;touch-action:none;cursor:grab}
   }));
 
   // ---------- P2P: host ----------
-  function randomId() {
-    return 'pp-' + Array.from(crypto.getRandomValues(new Uint8Array(8))).map(b => (b % 36).toString(36)).join('');
+  function generateCode() {
+    const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+    return Array.from(crypto.getRandomValues(new Uint8Array(6))).map(b => chars[b % chars.length]).join('');
   }
+  function cleanCode(v) { return (v || '').toUpperCase().replace(/[^A-Z0-9]/g, '').slice(0, 6); }
 
   async function keepAwake() {
     try { if (navigator.wakeLock) wakeLock = await navigator.wakeLock.request('screen'); } catch (_) {}
@@ -256,6 +274,7 @@ canvas#c{display:block;width:100vw;height:100vh;touch-action:none;cursor:grab}
 
   function stopHosting() {
     if (hostPeer) { try { hostPeer.destroy(); } catch (_) {} hostPeer = null; }
+    currentCode = '';
     if (wakeLock) { try { wakeLock.release(); } catch (_) {} wakeLock = null; }
   }
 
@@ -264,7 +283,8 @@ canvas#c{display:block;width:100vw;height:100vh;touch-action:none;cursor:grab}
     stopHosting();
     createBtn.disabled = true;
     setLoading(false);
-    const id = randomId();
+    const code = generateCode();
+    const id = PREFIX + code;
     const peer = new Peer(id);
     hostPeer = peer;
     let opened = false;
@@ -273,7 +293,8 @@ canvas#c{display:block;width:100vw;height:100vh;touch-action:none;cursor:grab}
       opened = true;
       setLoading(false);
       createBtn.disabled = false;
-      history.replaceState(null, '', '#peer=' + id);
+      currentCode = code;
+      history.replaceState(null, '', '#code=' + code);
       keepAwake();
       launchViewer(payload, false);
     });
@@ -297,20 +318,21 @@ canvas#c{display:block;width:100vw;height:100vh;touch-action:none;cursor:grab}
   });
 
   // ---------- P2P: viewer ----------
-  function joinPeer(id) {
+  function joinPeer(code) {
+    if (typeof Peer === 'undefined') { showToast('PeerJS failed to load. Check your internet connection'); return; }
     setLoading(true, 'Connecting...');
     const peer = new Peer();
     let got = false;
     const fail = msg => {
       if (got) return;
       setLoading(false);
-      showToast(msg || 'The owner is not online right now');
+      showToast(msg || 'Could not connect. Check the code and make sure the owner is online');
       try { peer.destroy(); } catch (_) {}
     };
     const timer = setTimeout(() => fail(), 20000);
 
     peer.on('open', () => {
-      const conn = peer.connect(id, { reliable: true });
+      const conn = peer.connect(PREFIX + code, { reliable: true });
       conn.on('data', payload => {
         if (got || !payload || !payload.i) return;
         got = true;
@@ -331,6 +353,8 @@ canvas#c{display:block;width:100vw;height:100vh;touch-action:none;cursor:grab}
     secretProgressBar.style.width = '0%';
     viewSecretBtn.style.display = 'none';
     secretModal.classList.remove('open');
+    codeBtn.style.display = hostPeer ? 'inline-block' : 'none';
+    codeBtn.textContent = 'Code: ' + currentCode;
 
     if (activeConfig.title) {
       portraitTitleBadge.textContent = activeConfig.title;
@@ -572,11 +596,25 @@ canvas#c{display:block;width:100vw;height:100vh;touch-action:none;cursor:grab}
     history.replaceState(null, '', location.pathname + location.search);
   });
 
+  codeBtn.addEventListener('click', async () => {
+    try { await navigator.clipboard.writeText(currentCode); showToast('Code copied'); }
+    catch (_) { showToast('Code: ' + currentCode); }
+  });
+  codeInput.addEventListener('input', () => { codeInput.value = cleanCode(codeInput.value); });
+  function joinFromInput() {
+    const c = cleanCode(codeInput.value);
+    if (c.length < 6) { showToast('Enter the 6-character code'); return; }
+    joinPeer(c);
+  }
+  joinBtn.addEventListener('click', joinFromInput);
+  codeInput.addEventListener('keydown', e => { if (e.key === 'Enter') joinFromInput(); });
+
   // ---------- init ----------
   const hash = location.hash;
-  if (hash.startsWith('#peer=')) {
-    if (typeof Peer === 'undefined') showToast('PeerJS failed to load. Check your internet connection');
-    else joinPeer(hash.slice(6));
+  if (hash.startsWith('#code=')) {
+    const c = cleanCode(hash.slice(6));
+    codeInput.value = c;
+    if (c.length === 6) joinPeer(c);
   }
   loop();
 })();
